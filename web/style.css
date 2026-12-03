@@ -539,3 +539,26 @@ footer span {
   font-size: 12px;
   padding: 2px 6px;
 }
+
+#runFilter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+  font-size: 14px;
+}
+#runFilter[hidden] {
+  display: none;
+}
+#runFilter code {
+  color: var(--purple);
+}
+#clearRun {
+  border: 0;
+  background: transparent;
+  color: var(--purple);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

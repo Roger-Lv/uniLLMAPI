@@ -1,5 +1,18 @@
 const $ = (id) => document.getElementById(id);
 const names = { claude: 'Claude Code', codex: 'Codex', qwen: 'Qwen Code' };
+const urlRun = new URLSearchParams(location.search).get('run');
+let runId = /^[a-f0-9-]{36}$/.test(urlRun || '') ? urlRun : '';
+let loadingFor = null;
+function filterRun(id) {
+  runId = id;
+  const url = new URL(location.href);
+  if (id) url.searchParams.set('run', id);
+  else url.searchParams.delete('run');
+  history.replaceState(null, '', url);
+  offset = 0;
+  refresh();
+}
+$('clearRun').onclick = () => filterRun('');
 const labels = { interrupted: '中断', pending: '进行中', error: '错误' };
 let mode = 'live',
   selected = null,
@@ -77,6 +90,9 @@ function drawStats(s) {
 }
 async function refresh() {
   const version = ++listVersion;
+  $('runFilter').hidden = !runId || mode !== 'live';
+  $('runShort').textContent = runId.slice(0, 8);
+  $('runShort').title = runId;
   const q = $('search').value.trim().toLowerCase(),
     agent = $('agent').value;
   try {
@@ -104,7 +120,7 @@ async function refresh() {
       };
     } else {
       data = await get(
-        '/api/calls?' + new URLSearchParams({ q, agent, offset }),
+        '/api/calls?' + new URLSearchParams({ q, agent, offset, run: runId }),
       );
     }
     if (version !== listVersion) return;
@@ -128,10 +144,18 @@ async function refresh() {
     rows = data.rows;
     lastList = snap;
     if (!rows.some((r) => r.id === selected)) await pick(rows[0]?.id || null);
-    else if (changed) {
-      drawList();
+    else {
+      if (changed) drawList();
       const r = rows.find((x) => x.id === selected);
-      if (r && current?.meta.state !== r.state) await pick(selected);
+      if (
+        loadingFor !== selected &&
+        (!current ||
+          current.meta.state !== r.state ||
+          (r.state === 'pending' &&
+            (r.responseBytes !== current.meta.responseBytes ||
+              r.requestBytes !== current.meta.requestBytes)))
+      )
+        await pick(selected, true);
     }
     if (!selected) drawList();
   } catch (e) {
@@ -141,18 +165,21 @@ async function refresh() {
     }
   }
 }
-async function pick(id) {
+async function pick(id, background = false) {
   const version = ++detailVersion;
   selected = id;
   drawList();
   $('emptyDetail').hidden = !!id;
   $('detail').hidden = !id;
   $('detailAgent').hidden = !id;
-  current = null;
+  loadingFor = id;
+  if (!background) {
+    current = null;
+    $('code').textContent = '读取中…';
+    $('note').textContent = '';
+    $('download').hidden = true;
+  }
   if (!id) return;
-  $('code').textContent = '读取中…';
-  $('note').textContent = '';
-  $('download').hidden = true;
   try {
     const item =
       mode === 'demo'
@@ -175,17 +202,15 @@ async function pick(id) {
     if (r.runId) {
       const b = node('button', '同次运行', 'runlink');
       b.title = r.runId;
-      b.onclick = () => {
-        $('search').value = r.runId;
-        offset = 0;
-        refresh();
-      };
+      b.onclick = () => filterRun(r.runId);
       $('facts').append(b);
     }
-    drawCode();
+    drawCode(background);
   } catch (e) {
     if (version === detailVersion)
       $('code').textContent = '读取失败 · ' + e.message;
+  } finally {
+    if (version === detailVersion) loadingFor = null;
   }
 }
 function bodyText() {
@@ -199,7 +224,7 @@ function bodyText() {
   }
   return body.text;
 }
-function drawCode() {
+function drawCode(keepScroll = false) {
   document
     .querySelectorAll('[data-tab]')
     .forEach((b) =>
@@ -216,6 +241,7 @@ function drawCode() {
       : tab === 'response' && current.events
         ? 'SSE · ' + current.events + ' 个事件'
         : 'JSON / BODY';
+  const scroll = keepScroll ? p.scrollTop : 0;
   p.replaceChildren();
   if (tab === 'output') p.textContent = shown;
   else {
@@ -243,7 +269,7 @@ function drawCode() {
         : tab === 'output'
           ? '此调用没有可展示的文本输出。'
           : '暂无可预览内容。';
-  p.scrollTop = 0;
+  p.scrollTop = scroll;
   const download = $('download');
   download.hidden = tab === 'output' || mode === 'demo';
   download.href = '/api/calls/' + current.meta.id + '/' + tab;

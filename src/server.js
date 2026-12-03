@@ -1,4 +1,5 @@
 import http from 'node:http';
+import pkg from '../package.json' with { type: 'json' };
 import https from 'node:https';
 import { open, readFile, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
@@ -45,12 +46,15 @@ function json(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-async function relay(source, dest, path) {
+async function relay(source, dest, path, progress) {
   if (!path) return pipeline(source, dest);
   const file = await open(path, 'wx', 0o600);
   const tap = new Transform({
     transform(chunk, _, cb) {
-      file.writeFile(chunk).then(() => cb(null, chunk), cb);
+      file.writeFile(chunk).then(() => {
+        progress(chunk.length);
+        cb(null, chunk);
+      }, cb);
     },
   });
   try {
@@ -86,6 +90,8 @@ async function forward(req, res, route, config, store, url) {
           agent,
           runId: runId || null,
           endpoint: suffix,
+          requestBytes: 0,
+          responseBytes: 0,
           requestEncoding: req.headers['content-encoding'] || null,
         })
       : null;
@@ -108,6 +114,9 @@ async function forward(req, res, route, config, store, url) {
       req,
       outgoing,
       row && store.path(row.id, 'request.body'),
+      (size) => {
+        row.requestBytes += size;
+      },
     );
     download = responseReady.then(async (incoming) => {
       if (row) {
@@ -117,7 +126,14 @@ async function forward(req, res, route, config, store, url) {
       }
       res.writeHead(incoming.statusCode, headers(incoming.headers));
       res.flushHeaders();
-      await relay(incoming, res, row && store.path(row.id, 'response.body'));
+      await relay(
+        incoming,
+        res,
+        row && store.path(row.id, 'response.body'),
+        (size) => {
+          row.responseBytes += size;
+        },
+      );
     });
     try {
       await Promise.all([upload, download]);
@@ -138,9 +154,10 @@ async function forward(req, res, route, config, store, url) {
   }
 }
 
-export async function createServer(config) {
+export async function createServer(config, control = null) {
   const store = new Store(config.data);
   await store.init();
+  let forwarding = 0;
   const server = http.createServer(async (req, res) => {
     try {
       const port = server.address().port;
@@ -155,7 +172,24 @@ export async function createServer(config) {
       const route = url.pathname.match(
         /^\/p\/(claude|codex|qwen)\/(?:r\/([a-f0-9-]{36})\/)?([A-Za-z0-9_.:/-]+)$/,
       );
-      if (route) return await forward(req, res, route, config, store, url);
+      if (route) {
+        forwarding++;
+        try {
+          return await forward(req, res, route, config, store, url);
+        } finally {
+          forwarding--;
+        }
+      }
+      if (url.pathname === '/api/service/stop' && req.method === 'POST') {
+        if (!control || req.headers['x-unillmapi-control'] !== control.token)
+          return json(res, 403, { error: '停止服务需要本机启动凭据' });
+        if (forwarding)
+          return json(res, 409, {
+            error: '仍有请求正在转发。请在调用结束后停止服务。',
+          });
+        server.close();
+        return json(res, 200, { stopped: true });
+      }
       if (req.method !== 'GET') return json(res, 405, { error: '仅支持 GET' });
       res.setHeader('x-content-type-options', 'nosniff');
       res.setHeader(
@@ -165,15 +199,21 @@ export async function createServer(config) {
       if (url.pathname === '/api/info')
         return json(res, 200, {
           app: 'unillmapi',
+          version: pkg.version,
+          data: config.data,
+          configFile: config.configFile,
+          calls: store.calls.size,
+          controlId: control?.id ?? null,
           port,
           agents,
           auth: config.auth,
           upstreams: config.upstreams,
         });
       if (url.pathname === '/api/calls') {
-        const rows = [...store.calls.values()].sort(
-          (a, b) => b.started - a.started,
-        );
+        const run = url.searchParams.get('run');
+        const rows = [...store.calls.values()]
+          .filter((r) => !run || r.runId === run)
+          .sort((a, b) => b.started - a.started);
         const query = (url.searchParams.get('q') || '').toLowerCase();
         const agent = url.searchParams.get('agent');
         const filtered = rows.filter(

@@ -158,6 +158,14 @@ test(
         new TextDecoder().decode((await reader.read()).value),
         /first/,
       );
+      const { rows } = await (await fetch(url + '/api/calls')).json();
+      assert.equal(rows[0].state, 'pending');
+      assert.equal(rows[0].requestBytes, 2);
+      assert.equal(rows[0].responseBytes, Buffer.byteLength('data: first\n\n'));
+      const detail = await (
+        await fetch(url + '/api/calls/' + rows[0].id)
+      ).json();
+      assert.equal(detail.response.text, 'data: first\n\n');
     } finally {
       finish();
     }

@@ -1,6 +1,7 @@
 import { homedir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { existsSync, readFileSync } from 'node:fs';
 
 function optionalJSON(path) {
   try {
@@ -12,9 +13,16 @@ function optionalJSON(path) {
 }
 
 export const agents = ['claude', 'codex', 'qwen'];
-export function loadConfig() {
+export function loadConfig({ foreground = false } = {}) {
   const selected = process.env.UNILLMAPI_CONFIG;
-  const path = resolve(selected || 'unillmapi.config.json');
+  const local = resolve('unillmapi.config.json');
+  const installRoot = fileURLToPath(new URL('../', import.meta.url));
+  const allowLocal = foreground || process.cwd() === resolve(installRoot);
+  const path = selected
+    ? resolve(selected)
+    : allowLocal && existsSync(local)
+      ? local
+      : join(homedir(), '.unillmapi', 'config.json');
   const config = selected
     ? JSON.parse(readFileSync(path, 'utf8'))
     : optionalJSON(path);
@@ -71,10 +79,41 @@ export function loadConfig() {
       throw new Error('上游不能指向采集器自身');
     upstreams[agent] = u.href.replace(/\/+$/, '');
   }
+  // Older setups start "serve" with a working-directory config. A launcher
+  // may reconnect to that service without adopting the project's upstreams.
+  let projectPort = null;
+  if (
+    !selected &&
+    !process.env.UNILLMAPI_PORT &&
+    !allowLocal &&
+    existsSync(local)
+  ) {
+    try {
+      const candidate = Number(optionalJSON(local).port);
+      if (
+        Number.isInteger(candidate) &&
+        candidate > 0 &&
+        candidate <= 65535 &&
+        candidate !== port
+      )
+        projectPort = { port: candidate, file: local };
+    } catch {
+      /* An unrelated project's config does not configure the launcher. */
+    }
+  }
   return {
     port,
+    projectPort,
+    configFile: path,
     auth,
     upstreams,
+    explicitUpstream: {
+      claude: Boolean(
+        config.claude?.upstream || process.env.ANTHROPIC_BASE_URL,
+      ),
+      codex: Boolean(config.codex?.upstream || config.codex?.auth),
+      qwen: Boolean(config.qwen?.upstream || process.env.OPENAI_BASE_URL),
+    },
     data: process.env.UNILLMAPI_DATA
       ? resolve(process.env.UNILLMAPI_DATA)
       : config.data

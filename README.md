@@ -4,23 +4,42 @@
 
 ## 快速开始
 
-准备 Node.js 22.15 或更高版本，并安装要观察的 CLI。项目只使用 Node.js 标准库。
+准备 Node.js 22.15 或更高版本、Git，以及至少一个已配置好凭据的客户端。`codex`、`claude` 或 `qwen` 应能在终端单独运行。
+
+**首次安装**，在终端执行一次。已有本地源码时，也可以在 UniLLMAPI 目录执行 `npm link`。
 
 ```sh
-git clone https://github.com/Roger-Lv/uniLLMAPI.git
-cd uniLLMAPI
-npm start
+npm install --global git+https://github.com/Roger-Lv/uniLLMAPI.git
 ```
 
-打开 [本机面板](http://127.0.0.1:9428)。点击「示例数据」可以体验界面。要看自己的调用，在项目目录的另一个终端选择一条命令运行，然后在客户端发一条消息。
+**日常使用**，在平常运行客户端的项目目录里，选择对应命令。每次想采集新会话时，都用启动器打开客户端。
 
 ```sh
-node bin/unillmapi.js run claude
-node bin/unillmapi.js run codex
-node bin/unillmapi.js run qwen
+unillmapi run codex
+unillmapi run claude
+unillmapi run qcode
 ```
 
-要在其他项目目录调用启动器，可以在安装目录执行一次 `npm link`，随后在目标目录运行 `unillmapi run claude` 等命令。启动器将后续参数交给原 CLI，如 `unillmapi run codex exec "回复 OK"`。本项目的 `qcode` 是 `qwen` 的命令别名，调用已安装的 Qwen Code。
+以 Codex 为例，也可以在已登录的终端直接验证一次。
+
+```sh
+unillmapi run codex exec --skip-git-repo-check "只回复 CAPTURE_OK，不要调用工具"
+```
+
+首次运行会自动启动后台采集服务。打开终端打印的 `http://127.0.0.1:9428/?run=…`，向客户端发一条消息，等请求出现在列表中。点击一条记录，依次查看「请求体」「原始响应」「返回文本」。在这个链接中，列表和指标都只统计本次运行；点「查看全部调用」或打开[本机面板首页](http://127.0.0.1:9428)即可查看历史。历史记录在客户端退出后仍可查看。运行链接打印到标准错误，原 CLI 的标准输出可继续用于脚本。
+
+`qcode` 和 `qwen` 都启动 Qwen Code，使用 OpenAI 兼容 API Key 模式。缺少 `qwen` 命令时，可通过 `npm install --global @qwen-code/qwen-code` 安装客户端。先在 CLI 的环境中设置对应服务的 `OPENAI_API_KEY`，第三方模型还需核对下方的上游配置。桌面客户端或已经打开的 CLI 会话需要单独接入，这些命令只配置它们新启动的 CLI 进程。
+
+### 管理后台服务
+
+| 命令 | 用途 |
+| --- | --- |
+| `unillmapi start` | 单独启动面板，或显示已有服务地址 |
+| `unillmapi status` | 查看面板地址、服务版本、实际记录目录、调用数及各客户端的上游地址 |
+| `unillmapi stop` | 停止自动启动的后台服务，保留所有记录。仍有调用在转发时会提示稍后再试 |
+| `unillmapi serve` | 在前台运行，使用 Ctrl+C 结束。已有的 `npm start` 用法也可继续使用 |
+
+若终端提示找不到 `unillmapi`，可以直接使用源码中的启动器。在要分析的项目目录运行 `node /你的安装目录/uniLLMAPI/bin/unillmapi.js run codex`。如果面板没有记录，先用 `unillmapi status` 核对端口和上游，再确认打开的是当前终端打印的运行链接，以及 CLI 已实际发出一条模型请求。
 
 ## 采集方式
 
@@ -43,7 +62,7 @@ CLI ◀──JSON / SSE── 本机 UniLLMAPI ◀── 上游响应
 
 ## 自定义上游
 
-在服务启动目录创建 `unillmapi.config.json`，也可通过 `UNILLMAPI_CONFIG` 指定文件的绝对路径。修改后重启服务。下例让 Codex 使用 OpenAI API Key，并将数据写到配置文件旁的隐藏目录。仅需配置要覆盖的字段。
+需要在多个项目中复用配置时，将配置文件放在 `~/.unillmapi/config.json`，或用 `UNILLMAPI_CONFIG` 显式指定一个文件。后台自动启动默认使用这份配置，业务项目中的同名配置不会自动接管新服务的上游。前台 `serve` 和在 UniLLMAPI 安装目录启动时也支持 `unillmapi.config.json`。`UNILLMAPI_CONFIG` 优先级最高。修改后，用原端口执行 `unillmapi stop`，再运行客户端；前台服务则在原终端按 Ctrl+C 重启。下例让 Codex 使用 OpenAI API Key，并将数据写到配置文件旁的隐藏目录。仅需配置要覆盖的字段。
 
 ```json
 {
@@ -76,13 +95,14 @@ CLI ◀──JSON / SSE── 本机 UniLLMAPI ◀── 上游响应
 | 本地只读 API | 返回内容 |
 | --- | --- |
 | `GET /api/calls?agent=claude&q=内容&offset=0` | 汇总指标及最多 100 条匹配记录 |
+| `GET /api/calls?run=<运行 UUID>` | 本次运行的调用和汇总指标 |
 | `GET /api/calls/<id>` | 元数据、请求和响应预览、提取的文本 |
 | `GET /api/calls/<id>/request` | 原始请求体下载 |
 | `GET /api/calls/<id>/response` | 原始响应体下载 |
 
 ## 验证
 
-运行 `npm test` 可在本机以测试上游验证三种协议的字节一致性、并发、流式首包、压缩响应、错误与中断和重启后的记录恢复。测试使用 Node.js 自带的测试运行器。
+运行 `npm test` 可在本机以测试上游验证三种协议的字节一致性、并发、流式首包、压缩响应、错误与中断、重启后的记录恢复，以及启动器的并发启动、运行链接和后台启停。测试使用 Node.js 自带的测试运行器。
 
 ## 许可证
 
