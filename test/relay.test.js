@@ -268,3 +268,91 @@ test('unknown structured fields do not prevent preserving an upstream response',
   );
   assert.doesNotThrow(() => summarize('{}', '{"content":[null]}'));
 });
+
+test('raw download preserves both bodies above the 8 MiB preview limit', async (t) => {
+  const size = 8 * 1024 * 1024 + 65536;
+  const body = 'x'.repeat(size - 1) + 'y';
+  const { url } = await setup(t, async (req, res) => {
+    const data = await collect(req);
+    // A mismatch should fail the client assertion without throwing in the handler.
+    res.end(data.equals(Buffer.from(body)) ? body : 'mismatch');
+  });
+  const reply = await fetch(url + '/p/codex/responses', {
+    method: 'POST',
+    body,
+  });
+  assert.ok((await reply.text()) === body);
+  const row = (await completed(url, 1)).rows[0];
+  const path = url + '/api/calls/' + row.id;
+  const detail = await (await fetch(path)).json();
+  for (const type of ['request', 'response']) {
+    assert.equal(detail[type].size, size);
+    assert.equal(detail[type].truncated, true);
+    assert.equal(detail[type].text.length, 8 * 1024 * 1024);
+    assert.ok((await (await fetch(path + '/' + type)).text()) === body);
+  }
+});
+
+test(
+  'upstream disconnect after first event preserves partial body and later calls',
+  { timeout: 5000 },
+  async (t) => {
+    const part = 'data: first\n\n';
+    let terminate,
+      count = 0;
+    const { url } = await setup(t, async (req, res) => {
+      await collect(req);
+      if (++count === 1) {
+        res.write(part);
+        terminate = () => res.destroy();
+      } else res.end('{"output_text":"next"}');
+    });
+    const send = () =>
+      fetch(url + '/p/codex/responses', { method: 'POST', body: '{}' });
+    const reader = (await send()).body.getReader();
+    assert.equal(Buffer.from((await reader.read()).value).toString(), part);
+    terminate();
+    await assert.rejects(reader.read());
+    const row = (await completed(url, 1)).rows[0];
+    assert.equal(row.state, 'interrupted');
+    assert.equal(
+      await (await fetch(url + '/api/calls/' + row.id + '/response')).text(),
+      part,
+    );
+    assert.equal((await (await send()).json()).output_text, 'next');
+    await completed(url, 2);
+  },
+);
+
+test(
+  'cancelling a streaming upload preserves the forwarded prefix and releases the upstream',
+  { timeout: 5000 },
+  async (t) => {
+    const prefix = '{"model":"partial",';
+    const firstChunk = Promise.withResolvers();
+    const upstreamClosed = Promise.withResolvers();
+    const { url } = await setup(t, (req, res) => {
+      req.on('error', () => {});
+      req.once('data', (chunk) => firstChunk.resolve(chunk.toString()));
+      req.once('close', () => upstreamClosed.resolve());
+    });
+    const req = http.request(url + '/p/claude/v1/messages', { method: 'POST' });
+    req.on('error', () => {});
+    try {
+      req.write(prefix);
+      assert.equal(await firstChunk.promise, prefix);
+    } finally {
+      req.destroy();
+    }
+    await upstreamClosed.promise;
+    const row = (await completed(url, 1)).rows[0];
+    assert.equal(row.state, 'interrupted');
+    assert.equal(row.requestBytes, Buffer.byteLength(prefix));
+    assert.equal(row.responseBytes, 0);
+    assert.equal(
+      await (await fetch(url + '/api/calls/' + row.id + '/request')).text(),
+      prefix,
+    );
+    assert.equal((await fetch(url + '/api/info')).status, 200);
+  },
+);

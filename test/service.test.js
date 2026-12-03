@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import http from 'node:http';
-import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,12 +33,15 @@ async function fixture(t, handler) {
   await new Promise((r) => slot.close(r));
   const origin = 'http://127.0.0.1:' + port;
   const config = join(dir, 'config.json');
+  const localUpstream = 'http://127.0.0.1:' + upstream.address().port;
   await writeFile(
     config,
     JSON.stringify({
       port,
       data: join(dir, 'data'),
-      qwen: { upstream: 'http://127.0.0.1:' + upstream.address().port },
+      qwen: { upstream: localUpstream },
+      codex: { auth: 'api-key', upstream: localUpstream },
+      claude: { upstream: localUpstream },
     }),
   );
   const env = {
@@ -59,7 +62,7 @@ async function fixture(t, handler) {
     await new Promise((r) => upstream.close(r));
     await rm(dir, { recursive: true, force: true });
   });
-  return { dir, cli, origin, port };
+  return { dir, cli, origin, port, env };
 }
 
 test('concurrent starts share one daemon, status and authenticated stop work', async (t) => {
@@ -170,3 +173,66 @@ test('stop leaves an active capture running until its response is saved', async 
   }
   await cli('stop');
 });
+
+test(
+  'restart mid-stream recovers recorded bytes and status and accepts the next call',
+  { timeout: 12_000 },
+  async (t) => {
+    const first =
+      'data: {"type":"response.output_text.delta","delta":"半段"}\n\n';
+    let calls = 0;
+    const { cli, origin, env, dir } = await fixture(t, async (req, res) => {
+      for await (const _ of req) {
+      }
+      if (++calls === 1) {
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write(first);
+      } else res.end('{"output_text":"OK"}');
+    });
+    const child = spawn(process.execPath, [launcher, 'serve'], {
+      env,
+      cwd: dir,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const exited = once(child, 'exit');
+    try {
+      await once(child.stdout, 'data');
+      const body = JSON.stringify({ model: 'fixture-restart', input: '恢复' });
+      const response = await fetch(origin + '/p/codex/responses', {
+        method: 'POST',
+        body,
+      });
+      const reader = response.body.getReader();
+      assert.equal(Buffer.from((await reader.read()).value).toString(), first);
+      child.kill('SIGKILL');
+      await exited;
+      await assert.rejects(reader.read());
+      await cli('start');
+      const { rows } = await (await fetch(origin + '/api/calls')).json();
+      assert.equal(rows.length, 1);
+      const row = rows[0];
+      assert.equal(row.state, 'interrupted');
+      const prefix = origin + '/api/calls/' + row.id;
+      assert.equal(await (await fetch(prefix + '/request')).text(), body);
+      assert.equal(await (await fetch(prefix + '/response')).text(), first);
+      assert.equal(row.responseBytes, Buffer.byteLength(first));
+      assert.equal(row.requestBytes, Buffer.byteLength(body));
+      assert.equal(row.status, 200);
+      assert.equal(row.model, 'fixture-restart');
+      const disk = JSON.parse(
+        await readFile(join(dir, 'data', row.id, 'meta.json'), 'utf8'),
+      );
+      assert.deepEqual(disk, row);
+      assert.equal((await (await fetch(prefix)).json()).output, '半段');
+      const next = await fetch(origin + '/p/codex/responses', {
+        method: 'POST',
+        body: '{}',
+      });
+      assert.equal((await next.json()).output_text, 'OK');
+    } finally {
+      if (child.exitCode === null && child.signalCode === null)
+        child.kill('SIGKILL');
+      await exited;
+    }
+  },
+);

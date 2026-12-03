@@ -123,6 +123,8 @@ async function forward(req, res, route, config, store, url) {
         row.status = incoming.statusCode;
         row.responseEncoding = incoming.headers['content-encoding'] || null;
         row.contentType = incoming.headers['content-type'] || null;
+        // Recover the status and content encoding even if the stream is cut short.
+        await store.save(row);
       }
       res.writeHead(incoming.statusCode, headers(incoming.headers));
       res.flushHeaders();
