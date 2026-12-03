@@ -1,0 +1,6 @@
+{
+  "port": 9428,
+  "claude": { "upstream": "https://api.anthropic.com" },
+  "codex": { "auth": "chatgpt", "upstream": "https://chatgpt.com/backend-api/codex" },
+  "qwen": { "upstream": "https://dashscope.aliyuncs.com/compatible-mode/v1" }
+}

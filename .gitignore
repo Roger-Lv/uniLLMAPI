@@ -1,0 +1,7 @@
+node_modules/
+.unillmapi/
+unillmapi.config.json
+.env
+.env.*
+*.log
+.DS_Store

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>UniLLMAPI · 调用工作台</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" type="module"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="brandmark" aria-hidden="true">∿</span
+        ><b>UniLLM<span>API</span></b>
+      </div>
+      <nav aria-label="主导航">
+        <button id="deskNav" aria-current="page">调用工作台</button
+        ><button id="guideNav">接入配置</button>
+      </nav>
+      <span class="online" id="connection" role="status">连接中</span>
+    </header>
+    <main>
+      <section id="desk">
+        <div class="titlebar">
+          <div>
+            <h1>调用工作台</h1>
+            <p>查看每次模型调用的请求、响应与流式事件。</p>
+          </div>
+          <div class="switch" aria-label="数据源">
+            <button id="live" aria-pressed="true">实时数据</button
+            ><button id="demo" aria-pressed="false">示例数据</button>
+          </div>
+        </div>
+        <div class="metrics">
+          <article><span>调用总数</span><strong id="total">0</strong></article>
+          <article><span>成功率</span><strong id="success">—</strong></article>
+          <article>
+            <span>平均耗时</span><strong id="latency">—</strong>
+          </article>
+          <article>
+            <span>已记录 Token</span><strong id="tokens">—</strong>
+          </article>
+        </div>
+        <div class="workspace">
+          <aside>
+            <div class="paneltitle">
+              <h2>调用记录</h2>
+              <span id="recordCount" class="pill">0</span>
+            </div>
+            <div class="filters">
+              <input
+                id="search"
+                type="search"
+                placeholder="搜索模型、路径或 ID"
+                aria-label="搜索记录"
+              /><select id="agent" aria-label="筛选客户端">
+                <option value="">全部客户端</option>
+                <option value="claude">Claude Code</option>
+                <option value="codex">Codex</option>
+                <option value="qwen">Qwen Code</option>
+              </select>
+            </div>
+            <div id="calls" aria-label="调用列表"></div>
+            <button id="more" hidden>加载更早的记录</button>
+          </aside>
+          <section class="inspector">
+            <div class="paneltitle">
+              <h2>调用详情</h2>
+              <span id="detailAgent" class="tag" hidden></span>
+            </div>
+            <div id="emptyDetail">
+              <div class="terminalmark" aria-hidden="true">›_</div>
+              <h3>等待模型调用</h3>
+              <p>通过启动器运行一次 CLI，请求抵达后会显示在这里。</p>
+              <button id="showGuide">查看接入命令</button>
+            </div>
+            <div id="detail" hidden>
+              <div class="detailhead">
+                <div class="endpoint">
+                  <span class="method">POST</span><code id="endpoint"></code>
+                </div>
+                <div id="facts"></div>
+              </div>
+              <div class="tabs" role="tablist" aria-label="查看内容">
+                <button role="tab" data-tab="request" aria-selected="true">
+                  请求体</button
+                ><button role="tab" data-tab="response" aria-selected="false">
+                  原始响应</button
+                ><button role="tab" data-tab="output" aria-selected="false">
+                  返回文本
+                </button>
+              </div>
+              <div class="viewer">
+                <div class="viewerbar">
+                  <span id="format"></span
+                  ><span class="actions"
+                    ><button id="copy">复制</button
+                    ><a id="download" href="#">下载</a></span
+                  >
+                </div>
+                <pre id="code" tabindex="0"></pre>
+              </div>
+              <div id="note" role="status"></div>
+            </div>
+          </section>
+        </div>
+      </section>
+      <section id="guide" hidden>
+        <div class="titlebar">
+          <div>
+            <h1>接入配置</h1>
+            <p>在另一个终端启动客户端，调用记录会出现在工作台中。</p>
+          </div>
+        </div>
+        <div id="guides"></div>
+      </section>
+    </main>
+    <footer>UniLLMAPI <span>本地 API 调用采集器</span></footer>
+  </body>
+</html>

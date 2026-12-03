@@ -1,0 +1,90 @@
+[
+  {
+    "meta": {
+      "id": "example-01",
+      "started": 1779338441000,
+      "state": "complete",
+      "agent": "claude",
+      "model": "claude-sonnet",
+      "status": 200,
+      "endpoint": "/v1/messages",
+      "duration": 846,
+      "inputTokens": 1240,
+      "outputTokens": 5
+    },
+    "output": "采集成功",
+    "events": 2,
+    "request": {
+      "text": "{\"model\": \"claude-sonnet\", \"stream\": true, \"messages\": [{\"role\": \"user\", \"content\": \"只输出：采集成功\"}], \"max_tokens\": 128}"
+    },
+    "response": {
+      "text": "data: {\"type\": \"content_block_delta\", \"delta\": {\"type\": \"text_delta\", \"text\": \"采集成功\"}}\n\ndata: {\"type\": \"message_stop\"}\n\n"
+    }
+  },
+  {
+    "meta": {
+      "id": "example-02",
+      "started": 1779338422000,
+      "state": "complete",
+      "agent": "codex",
+      "model": "gpt-codex",
+      "status": 200,
+      "endpoint": "/responses",
+      "duration": 1282,
+      "inputTokens": 820,
+      "outputTokens": 3
+    },
+    "output": "READY",
+    "events": 2,
+    "request": {
+      "text": "{\"model\": \"gpt-codex\", \"stream\": true, \"input\": [{\"role\": \"user\", \"content\": \"Return the word READY.\"}]}"
+    },
+    "response": {
+      "text": "data: {\"type\": \"response.output_text.delta\", \"delta\": \"READY\"}\n\ndata: {\"type\": \"response.completed\", \"response\": {\"status\": \"completed\"}}\n\n"
+    }
+  },
+  {
+    "meta": {
+      "id": "example-03",
+      "started": 1779338403000,
+      "state": "complete",
+      "agent": "qwen",
+      "model": "qwen-coder",
+      "status": 200,
+      "endpoint": "/chat/completions",
+      "duration": 560,
+      "inputTokens": 610,
+      "outputTokens": 6
+    },
+    "output": "服务运行正常",
+    "events": 1,
+    "request": {
+      "text": "{\"model\": \"qwen-coder\", \"stream\": true, \"messages\": [{\"role\": \"user\", \"content\": \"返回当前服务状态\"}]}"
+    },
+    "response": {
+      "text": "data: {\"choices\": [{\"delta\": {\"content\": \"服务运行正常\"}}]}\n\ndata: [DONE]\n\n"
+    }
+  },
+  {
+    "meta": {
+      "id": "example-04",
+      "started": 1779338384000,
+      "state": "error",
+      "agent": "claude",
+      "model": "claude-sonnet",
+      "status": 429,
+      "endpoint": "/v1/messages",
+      "duration": 192,
+      "inputTokens": 0,
+      "outputTokens": 0
+    },
+    "output": "",
+    "events": 0,
+    "request": {
+      "text": "{\"model\": \"claude-sonnet\", \"stream\": true, \"messages\": [{\"role\": \"user\", \"content\": \"检查模型调用\"}], \"max_tokens\": 128}"
+    },
+    "response": {
+      "text": "{\"error\": {\"type\": \"rate_limit_error\", \"message\": \"示例请求达到速率限制\"}}"
+    }
+  }
+]
