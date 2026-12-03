@@ -6,6 +6,7 @@ import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { outboundAgents } from './outbound.js';
 import { Store } from './store.js';
 import { agents } from './config.js';
 
@@ -64,7 +65,7 @@ async function relay(source, dest, path, progress) {
   }
 }
 
-async function forward(req, res, route, config, store, url) {
+async function forward(req, res, route, config, store, url, outbound) {
   const [, agent, runId, endpoint] = route;
   const suffix = '/' + endpoint;
   const capture =
@@ -101,6 +102,7 @@ async function forward(req, res, route, config, store, url) {
     outgoing = transport.request(upstream, {
       method: req.method,
       headers: headers(req.headers),
+      agent: outbound,
     });
     const abort = () => {
       if (!res.writableFinished) outgoing.destroy(new Error('下游连接关闭'));
@@ -157,6 +159,7 @@ async function forward(req, res, route, config, store, url) {
 }
 
 export async function createServer(config, control = null) {
+  const outbound = outboundAgents(config.upstreams);
   const store = new Store(config.data);
   await store.init();
   let forwarding = 0;
@@ -177,7 +180,15 @@ export async function createServer(config, control = null) {
       if (route) {
         forwarding++;
         try {
-          return await forward(req, res, route, config, store, url);
+          return await forward(
+            req,
+            res,
+            route,
+            config,
+            store,
+            url,
+            outbound[route[1]],
+          );
         } finally {
           forwarding--;
         }
@@ -286,6 +297,9 @@ export async function createServer(config, control = null) {
         });
       else res.destroy();
     }
+  });
+  server.once('close', () => {
+    for (const agent of new Set(Object.values(outbound))) agent.destroy();
   });
   return server;
 }

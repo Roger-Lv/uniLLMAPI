@@ -1,12 +1,36 @@
 {
   "name": "unillmapi",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "A local LLM API recorder and dashboard for coding agents",
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=22.15.0" },
-  "bin": { "unillmapi": "bin/unillmapi.js" },
-  "scripts": { "start": "node bin/unillmapi.js serve", "test": "node --test", "test:stability": "node --test scripts/stability.mjs" },
-  "files": ["bin", "src", "web", "config.example.json", "LICENSE", "README.md"],
-  "repository": { "type": "git", "url": "https://gitee.com/pkudataspace/unillmapi.git" }
+  "engines": {
+    "node": ">=22.15.0"
+  },
+  "bin": {
+    "unillmapi": "bin/unillmapi.js"
+  },
+  "scripts": {
+    "start": "node bin/unillmapi.js serve",
+    "test": "node --test",
+    "test:stability": "node --test scripts/stability.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "web",
+    "docs",
+    "config.example.json",
+    "LICENSE",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://gitee.com/pkudataspace/unillmapi.git"
+  },
+  "dependencies": {
+    "https-proxy-agent": "9.1.0",
+    "proxy-from-env": "2.1.0",
+    "smol-toml": "1.9.1"
+  }
 }

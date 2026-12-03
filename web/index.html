@@ -76,7 +76,7 @@
             <div id="emptyDetail">
               <div class="terminalmark" aria-hidden="true">›_</div>
               <h3>等待模型调用</h3>
-              <p>通过启动器运行一次 CLI，请求抵达后会显示在这里。</p>
+              <p>在已启用采集的终端中运行客户端并发送消息，模型请求会显示在这里。</p>
               <button id="showGuide">查看接入命令</button>
             </div>
             <div id="detail" hidden>
@@ -114,7 +114,7 @@
         <div class="titlebar">
           <div>
             <h1>接入配置</h1>
-            <p>在自己的项目目录运行以下任一启动命令，再向客户端发一条消息。终端会打印本次运行的面板链接。</p>
+            <p>在 Bash 或 Zsh 加载 <code>eval "$(command unillmapi shell-hook)"</code>，运行 <code>unillmapi start</code>，再用下方命令启动客户端。终端会打印本次运行的面板链接。</p>
           </div>
         </div>
         <div id="guides"></div>

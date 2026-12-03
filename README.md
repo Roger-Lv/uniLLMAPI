@@ -6,29 +6,31 @@
 
 准备 Node.js 22.15 或更高版本、Git，以及至少一个已配置好凭据的客户端。`codex`、`claude` 或 `qwen` 应能在终端单独运行。
 
-**首次安装**，在终端执行一次。已有本地源码时，也可以在 UniLLMAPI 目录执行 `npm link`。
+**首次安装**，在终端执行一次。已有本地源码时，也可以在 UniLLMAPI 目录依次执行 `npm ci` 和 `npm link`。
 
 ```sh
 npm install --global git+https://github.com/Roger-Lv/uniLLMAPI.git
 ```
 
-**日常使用**，在平常运行客户端的项目目录里，选择对应命令。每次想采集新会话时，都用启动器打开客户端。
+**日常使用原命令**。在 Bash 或 Zsh 中加载一次终端接入，再启动采集器。要对以后新开的终端生效，将第一行加入自己的 shell 启动文件。
 
 ```sh
-unillmapi run codex
-unillmapi run claude
-unillmapi run qcode
+eval "$(command unillmapi shell-hook)"
+unillmapi start
 ```
 
-以 Codex 为例，也可以在已登录的终端直接验证一次。
+在自己的项目目录按平常方式运行 `codex`、`claude` 或 `qwen`。停止后台服务后，新启动的客户端会直接使用原来的配置。
 
 ```sh
-unillmapi run codex exec --skip-git-repo-check "只回复 CAPTURE_OK，不要调用工具"
+codex exec --skip-git-repo-check "只回复 AUTO_CAPTURE_OK"
+unillmapi stop
 ```
 
-首次运行会自动启动后台采集服务。打开终端打印的 `http://127.0.0.1:9428/?run=…`，向客户端发一条消息，等请求出现在列表中。点击一条记录，依次查看「请求体」「原始响应」「返回文本」。在这个链接中，列表和指标都只统计本次运行；点「查看全部调用」或打开[本机面板首页](http://127.0.0.1:9428)即可查看历史。历史记录在客户端退出后仍可查看。运行链接打印到标准错误，原 CLI 的标准输出可继续用于脚本。
+参见[终端自动采集使用文档和实测示例](docs/terminal-capture.md)。也可以单次使用显式启动器，例如 `unillmapi run claude`。显式启动器会在服务离线时自动启动它。
 
-`qcode` 和 `qwen` 都启动 Qwen Code，使用 OpenAI 兼容 API Key 模式。缺少 `qwen` 命令时，可通过 `npm install --global @qwen-code/qwen-code` 安装客户端。先在 CLI 的环境中设置对应服务的 `OPENAI_API_KEY`，第三方模型还需核对下方的上游配置。桌面客户端或已经打开的 CLI 会话需要单独接入，这些命令只配置它们新启动的 CLI 进程。
+打开终端打印的 `http://127.0.0.1:9428/?run=…`，向客户端发一条消息，等请求出现在列表中。点击一条记录，依次查看「请求体」「原始响应」「返回文本」。在这个链接中，列表和指标都只统计本次运行；点「查看全部调用」或打开[本机面板首页](http://127.0.0.1:9428)即可查看历史。历史记录在客户端退出后仍可查看。运行链接打印到标准错误，原 CLI 的标准输出可继续用于脚本。
+
+显式启动器的 `run qcode` 和 `run qwen` 都启动 Qwen Code，使用 OpenAI 兼容 API Key 模式。缺少 `qwen` 命令时，可通过 `npm install --global @qwen-code/qwen-code` 安装客户端。先在 CLI 的环境中设置对应服务的 `OPENAI_API_KEY`，第三方模型还需核对下方的上游配置。终端接入和显式启动器均对新启动的 CLI 进程生效。
 
 ### 管理后台服务
 
@@ -58,17 +60,19 @@ CLI ◀──JSON / SSE── 本机 UniLLMAPI ◀── 上游响应
 | Codex CLI | 注册临时 Responses provider，使用 HTTP/SSE 记录 `POST /responses` | 默认使用已有 ChatGPT 登录。用 API Key 时配置 `codex.auth` 为 `api-key`，并在 CLI 进程中设置 `OPENAI_API_KEY` |
 | Qwen Code | 选用 `openai` 认证模式，通过 `--openai-base-url` 记录 `POST /chat/completions` | 设置与模型匹配的 `OPENAI_API_KEY`，上游依次取 `qwen.upstream`、`OPENAI_BASE_URL`、DashScope 中国内地兼容端点 |
 
-采集覆盖经这些本地模型端点发出的请求。Codex 启动器关闭 WebSocket，Qwen 启动器使用 OpenAI 兼容 API Key 模式。已有独立模型配置的 Qwen 用户应确认所选模型实际使用面板中的基地址。Claude 的启动器占用 `--settings` 参数，需要传自己的设置时，可使用下方的手动接入方式。
+采集覆盖经这些本地模型端点发出的请求。Codex 启动器关闭 WebSocket，Qwen 启动器使用 OpenAI 兼容 API Key 模式。Qwen 使用 OAuth、订阅登录或独立模型基地址时，终端自动模式将保留原来的启动方式并提示此次跳过采集。Claude 的启动器占用 `--settings` 参数，需要传自己的设置时，可使用下方的手动接入方式。
 
-### 保留已有启动命令
+### 已有模型网关
 
-仅在本机启动面板后，原有终端和桌面应用仍使用各自的上游。若团队已有自己管理的模型 API 网关，可在网关的模型路由接入采集，客户端继续访问原地址。headless 启动和恢复已有 session 都可以沿用原命令，采集从接入后的新请求开始。接入时需保留原有出口代理、认证、模型协议及流式转发行为。
+需要覆盖未加载终端接入脚本的客户端时，可在模型网关采集。若团队已有自己管理的模型 API 网关，可在网关的模型路由接入采集，客户端继续访问原地址。headless 启动和恢复已有 session 都可以沿用原命令，采集从接入后的新请求开始。接入时需保留原有出口代理、认证、模型协议及流式转发行为。
 
 先确认「代理」的类型。提供 `/responses` 或 `/chat/completions` 的模型网关能处理 API 正文。仅用于 HTTPS CONNECT 隧道或 SOCKS 转发的出口代理所见的 HTTPS 正文仍是密文。桌面应用需要按它自己的 API 入口分别验证。
 
 ## 自定义上游
 
-需要在多个项目中复用配置时，将配置文件放在 `~/.unillmapi/config.json`，或用 `UNILLMAPI_CONFIG` 显式指定一个文件。后台自动启动默认使用这份配置，业务项目中的同名配置不会自动接管新服务的上游。前台 `serve` 和在 UniLLMAPI 安装目录启动时也支持 `unillmapi.config.json`。`UNILLMAPI_CONFIG` 优先级最高。修改后，用原端口执行 `unillmapi stop`，再运行客户端；前台服务则在原终端按 Ctrl+C 重启。下例让 Codex 使用 OpenAI API Key，并将数据写到配置文件旁的隐藏目录。仅需配置要覆盖的字段。
+采集器访问 HTTPS 上游时支持 HTTP(S) 出口代理。后台启动时会读取 `HTTPS_PROXY`、`ALL_PROXY` 和 `NO_PROXY`（也支持小写）。没有显式设置出口代理的 macOS 会读取系统固定 HTTPS 代理和绕过列表。本机回环上游直接连接。更改出口代理后重启采集器。
+
+需要在多个项目中复用配置时，将配置文件放在 `~/.unillmapi/config.json`，或用 `UNILLMAPI_CONFIG` 显式指定一个文件。后台自动启动默认使用这份配置，业务项目中的同名配置不会自动接管新服务的上游。前台 `serve` 和在 UniLLMAPI 安装目录启动时也支持 `unillmapi.config.json`。`UNILLMAPI_CONFIG` 优先级最高。修改后，用原端口执行 `unillmapi stop`，再执行 `unillmapi start`。前台服务则在原终端按 Ctrl+C 重启。下例让 Codex 使用 OpenAI API Key，并将数据写到配置文件旁的隐藏目录。仅需配置要覆盖的字段。
 
 ```json
 {

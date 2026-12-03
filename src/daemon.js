@@ -1,5 +1,6 @@
 import { randomUUID, randomBytes } from 'node:crypto';
 import { writeFile, rm } from 'node:fs/promises';
+import { applyMacProxy } from './outbound.js';
 import { createServer } from './server.js';
 import { controlPath, listen } from './service.js';
 
@@ -9,6 +10,7 @@ process.once('message', async (config) => {
   let server,
     stored = false;
   try {
+    applyMacProxy(config.upstreams);
     server = await createServer(config, control);
     await writeFile(path, control.token, { mode: 0o600, flag: 'wx' });
     stored = true;
